@@ -36,6 +36,11 @@ public class JobApplication {
     @Column(name = "applicant_id", nullable = false)
     private Long applicantId;
 
+    /** Taken from the gateway-verified X-User-Email header so employers can contact the applicant. */
+    @Column(name = "applicant_email")
+    private String applicantEmail;
+
+    @Column(length = 1000)
     private String resumeUrl;
 
     @Column(length = 2000)

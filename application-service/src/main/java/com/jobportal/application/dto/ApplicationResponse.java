@@ -11,6 +11,7 @@ public record ApplicationResponse(
         String jobTitle,
         Long employerId,
         Long applicantId,
+        String applicantEmail,
         String resumeUrl,
         String coverLetter,
         ApplicationStatus status,
@@ -20,6 +21,6 @@ public record ApplicationResponse(
     public static ApplicationResponse from(JobApplication app) {
         return new ApplicationResponse(
                 app.getId(), app.getJobId(), app.getJobTitle(), app.getEmployerId(), app.getApplicantId(),
-                app.getResumeUrl(), app.getCoverLetter(), app.getStatus(), app.getAppliedAt(), app.getUpdatedAt());
+                app.getApplicantEmail(), app.getResumeUrl(), app.getCoverLetter(), app.getStatus(), app.getAppliedAt(), app.getUpdatedAt());
     }
 }

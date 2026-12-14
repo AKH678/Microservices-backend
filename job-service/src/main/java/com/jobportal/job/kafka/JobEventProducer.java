@@ -6,6 +6,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
 @RequiredArgsConstructor
@@ -25,13 +27,29 @@ public class JobEventProducer {
     }
 
     private void publish(Job job, String eventType) {
+        // Build the event now, while the entity is still attached, but send it only after the
+        // database transaction commits, so consumers never hear about a job that was rolled back.
         JobEvent event = new JobEvent(job.getId(), job.getTitle(), job.getCompany(), job.getEmployerId(), eventType);
-        kafkaTemplate.send(TOPIC, String.valueOf(job.getId()), event)
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    send(event);
+                }
+            });
+        } else {
+            send(event);
+        }
+    }
+
+    private void send(JobEvent event) {
+        // Keyed by job id: all events for one job land on the same partition, preserving their order.
+        kafkaTemplate.send(TOPIC, String.valueOf(event.jobId()), event)
                 .whenComplete((result, ex) -> {
                     if (ex != null) {
-                        log.error("Failed to publish {} event for job {}", eventType, job.getId(), ex);
+                        log.error("Failed to publish {} event for job {}", event.eventType(), event.jobId(), ex);
                     } else {
-                        log.info("Published {} event for job {}", eventType, job.getId());
+                        log.info("Published {} event for job {}", event.eventType(), event.jobId());
                     }
                 });
     }

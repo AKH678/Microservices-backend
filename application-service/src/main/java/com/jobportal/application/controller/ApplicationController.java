@@ -23,8 +23,10 @@ public class ApplicationController {
     @PostMapping
     @PreAuthorize("hasRole('JOB_SEEKER')")
     public ResponseEntity<ApplicationResponse> apply(@Valid @RequestBody ApplyRequest request,
-                                                       @RequestHeader("X-User-Id") Long applicantId) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(applicationService.apply(request, applicantId));
+                                                       @RequestHeader("X-User-Id") Long applicantId,
+                                                       @RequestHeader(value = "X-User-Email", required = false) String applicantEmail) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(applicationService.apply(request, applicantId, applicantEmail));
     }
 
     @GetMapping("/my")

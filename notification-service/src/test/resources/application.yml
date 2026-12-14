@@ -1,0 +1,9 @@
+# Test-only overrides: tests never contact config-server.
+spring:
+  application:
+    name: notification-service
+  config:
+    import: "optional:configserver:"
+  cloud:
+    config:
+      enabled: false

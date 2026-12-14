@@ -30,6 +30,7 @@ import java.util.Map;
  *  - Validates the "Authorization: Bearer <token>" header on every other request.
  *  - Rejects requests with a missing/expired/invalid token (401).
  *  - Enforces which roles may perform write operations on protected resources (403 otherwise).
+ *  - Always discards client-supplied X-User-* headers, so they cannot be spoofed.
  *  - On success, strips the raw Authorization header and injects trusted identity headers
  *    (X-User-Id, X-User-Email, X-User-Role) that downstream services use to build their
  *    Spring Security context, so JWT parsing only happens once, at the edge.
@@ -59,19 +60,28 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         WRITE_ROLE_RULES.put("/api/applications", List.of("JOB_SEEKER", "EMPLOYER", "ADMIN"));
     }
 
+    /** Identity headers only the gateway may set; any client-supplied copies are discarded. */
+    static final List<String> IDENTITY_HEADERS = List.of("X-User-Id", "X-User-Email", "X-User-Role");
+
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        ServerHttpRequest request = exchange.getRequest();
+        // Strip client-supplied identity headers on EVERY request, including public ones,
+        // so nobody can impersonate a user by sending X-User-Id / X-User-Role themselves.
+        ServerHttpRequest request = exchange.getRequest().mutate()
+                .headers(headers -> IDENTITY_HEADERS.forEach(headers::remove))
+                .build();
+        ServerWebExchange sanitized = exchange.mutate().request(request).build();
+
         String path = request.getURI().getPath();
         HttpMethod method = request.getMethod();
 
-        if (isOpenEndpoint(path) || isPublicRead(path, method)) {
-            return chain.filter(exchange);
+        if (HttpMethod.OPTIONS.equals(method) || isOpenEndpoint(path) || isPublicRead(path, method)) {
+            return chain.filter(sanitized);
         }
 
         String authHeader = request.getHeaders().getFirst("Authorization");
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return onError(exchange, "Missing or invalid Authorization header", HttpStatus.UNAUTHORIZED);
+            return onError(sanitized, "Missing or invalid Authorization header", HttpStatus.UNAUTHORIZED);
         }
 
         String token = authHeader.substring(7);
@@ -82,8 +92,12 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
             String email = claims.get("email", String.class);
             String role = claims.get("role", String.class);
 
+            if (userId == null || role == null || role.isBlank()) {
+                return onError(sanitized, "Token is missing required claims", HttpStatus.UNAUTHORIZED);
+            }
+
             if (!isAuthorizedForWrite(method, path, role)) {
-                return onError(exchange, "Role '" + role + "' is not permitted to perform this action",
+                return onError(sanitized, "Your role is not permitted to perform this action",
                         HttpStatus.FORBIDDEN);
             }
 
@@ -91,12 +105,12 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                     .headers(headers -> headers.remove("Authorization"))
                     .header("X-User-Id", userId)
                     .header("X-User-Email", email == null ? "" : email)
-                    .header("X-User-Role", role == null ? "" : role)
+                    .header("X-User-Role", role)
                     .build();
 
-            return chain.filter(exchange.mutate().request(mutatedRequest).build());
+            return chain.filter(sanitized.mutate().request(mutatedRequest).build());
         } catch (JwtException | IllegalArgumentException ex) {
-            return onError(exchange, "Invalid or expired token", HttpStatus.UNAUTHORIZED);
+            return onError(sanitized, "Invalid or expired token", HttpStatus.UNAUTHORIZED);
         }
     }
 
@@ -109,23 +123,28 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                 .getBody();
     }
 
+    /** True when path is exactly the prefix or a sub-path of it ("/api/jobs" matches "/api/jobs/1", not "/api/jobsX"). */
+    private static boolean matches(String path, String prefix) {
+        return path.equals(prefix) || path.startsWith(prefix + "/");
+    }
+
     private boolean isOpenEndpoint(String path) {
-        return OPEN_ENDPOINTS.stream().anyMatch(path::startsWith);
+        return OPEN_ENDPOINTS.stream().anyMatch(prefix -> matches(path, prefix));
     }
 
     private boolean isPublicRead(String path, HttpMethod method) {
         return HttpMethod.GET.equals(method) &&
-                PUBLIC_READ_PREFIXES.stream().anyMatch(path::startsWith);
+                PUBLIC_READ_PREFIXES.stream().anyMatch(prefix -> matches(path, prefix));
     }
 
     private boolean isAuthorizedForWrite(HttpMethod method, String path, String role) {
         boolean isWrite = List.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.DELETE, HttpMethod.PATCH)
                 .contains(method);
-        if (!isWrite || role == null) {
+        if (!isWrite) {
             return true;
         }
         for (Map.Entry<String, List<String>> rule : WRITE_ROLE_RULES.entrySet()) {
-            if (path.startsWith(rule.getKey())) {
+            if (matches(path, rule.getKey())) {
                 return rule.getValue().contains(role);
             }
         }

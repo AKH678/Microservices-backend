@@ -6,6 +6,7 @@ import com.jobportal.job.model.JobStatus;
 
 import java.io.Serializable;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 public record JobResponse(
@@ -23,10 +24,16 @@ public record JobResponse(
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) implements Serializable {
+    /**
+     * Copies the lazily-loaded skills collection into a plain list. Must be called inside a
+     * transaction: with open-in-view disabled, handing Hibernate's PersistentBag to Jackson after
+     * the session closes throws LazyInitializationException.
+     */
     public static JobResponse from(Job job) {
+        List<String> skills = job.getSkills() == null ? List.of() : new ArrayList<>(job.getSkills());
         return new JobResponse(
                 job.getId(), job.getTitle(), job.getDescription(), job.getCompany(),
                 job.getLocation(), job.getEmploymentType(), job.getMinSalary(), job.getMaxSalary(),
-                job.getSkills(), job.getEmployerId(), job.getStatus(), job.getCreatedAt(), job.getUpdatedAt());
+                skills, job.getEmployerId(), job.getStatus(), job.getCreatedAt(), job.getUpdatedAt());
     }
 }

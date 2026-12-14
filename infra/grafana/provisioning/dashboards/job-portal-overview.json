@@ -3,15 +3,23 @@
   "uid": "job-portal-overview",
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "10s",
-  "time": { "from": "now-30m", "to": "now" },
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
   "panels": [
     {
       "id": 1,
       "title": "JVM Heap Used (MB) by Service",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
       "targets": [
         {
           "expr": "sum(jvm_memory_used_bytes{area=\"heap\"}) by (application) / 1024 / 1024",
@@ -23,7 +31,12 @@
       "id": 2,
       "title": "HTTP Request Rate (req/s) by Service",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
       "targets": [
         {
           "expr": "sum(rate(http_server_requests_seconds_count[1m])) by (application)",
@@ -35,7 +48,12 @@
       "id": 3,
       "title": "HTTP 5xx Error Rate",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
       "targets": [
         {
           "expr": "sum(rate(http_server_requests_seconds_count{status=~\"5..\"}[1m])) by (application)",
@@ -47,7 +65,12 @@
       "id": 4,
       "title": "Eureka Registered Instances",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
       "targets": [
         {
           "expr": "eureka_server_registry_availableRegisteredReplicas_gauge",
@@ -59,11 +82,84 @@
       "id": 5,
       "title": "CPU Usage by Service",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 16
+      },
       "targets": [
         {
           "expr": "sum(process_cpu_usage) by (application)",
           "legendFormat": "{{application}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Circuit Breaker State (1 = active state)",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "targets": [
+        {
+          "expr": "sum(resilience4j_circuitbreaker_state{state=~\"open|half_open|closed\"}) by (application, name, state)",
+          "legendFormat": "{{application}} / {{name}} : {{state}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Circuit Breaker Failed vs Successful Calls (calls/s)",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(resilience4j_circuitbreaker_calls_seconds_count[1m])) by (application, name, kind)",
+          "legendFormat": "{{application}} / {{name}} : {{kind}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Redis Cache Hit Ratio (job-service)",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(cache_gets_total{application=\"job-service\",result=\"hit\"}[5m])) by (cache) / sum(rate(cache_gets_total{application=\"job-service\"}[5m])) by (cache)",
+          "legendFormat": "{{cache}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Kafka Consumer Lag (notification-service)",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "targets": [
+        {
+          "expr": "sum(kafka_consumer_fetch_manager_records_lag_max{application=\"notification-service\"}) by (topic)",
+          "legendFormat": "{{topic}}"
         }
       ]
     }

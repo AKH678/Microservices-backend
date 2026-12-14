@@ -1,0 +1,50 @@
+# ---------------------------------------------------------------------------
+# Shared configuration served by config-server to EVERY client service.
+# Service-specific files (<spring.application.name>.yml) override these values.
+# ${...} placeholders are resolved by each service from its own environment,
+# so secrets stay in environment variables and never live in this repo.
+# ---------------------------------------------------------------------------
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URI:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+spring:
+  jpa:
+    hibernate:
+      # Flyway owns the schema (src/main/resources/db/migration in each service).
+      ddl-auto: none
+    open-in-view: false
+    show-sql: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+
+mysql:
+  host: ${DB_HOST:localhost}
+  port: ${DB_PORT:3306}
+  username: ${DB_USER:jobportal}
+  password: ${DB_PASSWORD:jobportal}
+  options: useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true
+
+management:
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  endpoints:
+    web:
+      exposure:
+        # refresh: POST /actuator/refresh re-reads @RefreshScope beans after a config change
+        include: health,info,prometheus,refresh
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.jobportal: INFO

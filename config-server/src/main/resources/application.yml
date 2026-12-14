@@ -1,0 +1,26 @@
+server:
+  port: 8888
+
+spring:
+  application:
+    name: config-server
+  profiles:
+    # "native" serves files from a folder. To serve from a Git repository instead, run with
+    # CONFIG_PROFILE=git and SPRING_CLOUD_CONFIG_SERVER_GIT_URI=https://github.com/<you>/<config-repo>.git
+    active: ${CONFIG_PROFILE:native}
+  cloud:
+    config:
+      server:
+        native:
+          # Docker mounts ./config-repo at /config-repo; the file: fallbacks cover running from the
+          # repository root or from the config-server folder in an IDE.
+          search-locations: ${CONFIG_SEARCH_LOCATIONS:file:./config-repo/,file:../config-repo/}
+
+management:
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus

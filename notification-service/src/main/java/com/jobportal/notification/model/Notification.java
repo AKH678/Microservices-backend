@@ -34,6 +34,8 @@ public class Notification {
     @Enumerated(EnumType.STRING)
     private NotificationType type;
 
+    /** Mapped to "is_read": READ is a reserved word in MySQL. */
+    @Column(name = "is_read", nullable = false)
     @Builder.Default
     private boolean read = false;
 

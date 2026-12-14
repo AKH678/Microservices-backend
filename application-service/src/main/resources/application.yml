@@ -1,50 +1,19 @@
+# Only what a service needs before it can reach config-server lives here.
+# Everything else comes from config-repo/application.yml and config-repo/application-service.yml.
 server:
   port: 8083
 
 spring:
   application:
     name: application-service
-  datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:5432/${DB_NAME:application_db}
-    username: ${DB_USER:postgres}
-    password: ${DB_PASSWORD:postgres}
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: false
-    open-in-view: false
-  kafka:
-    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
-
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_URI:http://localhost:8761/eureka/}
-  instance:
-    prefer-ip-address: true
-
-feign:
-  client:
+  config:
+    import: "configserver:${CONFIG_SERVER_URI:http://localhost:8888}"
+  cloud:
     config:
-      default:
-        connectTimeout: 3000
-        readTimeout: 3000
-
-management:
-  metrics:
-    tags:
-      application: ${spring.application.name}
-  endpoints:
-    web:
-      exposure:
-        include: health,info,prometheus
-  endpoint:
-    health:
-      show-details: always
-
-logging:
-  level:
-    com.jobportal.application: INFO
+      # Refuse to start with missing configuration, but keep retrying while config-server boots.
+      fail-fast: true
+      retry:
+        initial-interval: 2000
+        multiplier: 1.5
+        max-interval: 10000
+        max-attempts: 20

@@ -1,0 +1,14 @@
+spring:
+  datasource:
+    url: "jdbc:mysql://${mysql.host}:${mysql.port}/${DB_NAME:notification_db}?${mysql.options}"
+    username: ${mysql.username}
+    password: ${mysql.password}
+  kafka:
+    consumer:
+      group-id: notification-service
+
+notification:
+  kafka:
+    # Failed records are retried this many times, 1 s apart, then sent to <topic>.DLT
+    retry-attempts: 2
+    retry-interval-ms: 1000

@@ -13,8 +13,13 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
+
+import static com.jobportal.job.config.RedisConfig.JOB_CACHE;
+import static com.jobportal.job.config.RedisConfig.OPEN_JOBS_CACHE;
 
 @Service
 @RequiredArgsConstructor
@@ -23,27 +28,29 @@ public class JobService {
     private final JobRepository jobRepository;
     private final JobEventProducer jobEventProducer;
 
-    @Cacheable(value = "jobsList", key = "'openJobs'")
+    @Cacheable(value = OPEN_JOBS_CACHE, key = "'openJobs'")
+    @Transactional(readOnly = true)
     public List<JobResponse> getOpenJobs() {
-        return jobRepository.findByStatus(JobStatus.OPEN).stream()
+        return jobRepository.findByStatusOrderByCreatedAtDesc(JobStatus.OPEN).stream()
                 .map(JobResponse::from)
                 .toList();
     }
 
-    @Cacheable(value = "job", key = "#id")
+    @Cacheable(value = JOB_CACHE, key = "#id")
+    @Transactional(readOnly = true)
     public JobResponse getJobById(Long id) {
-        Job job = jobRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Job not found with id: " + id));
-        return JobResponse.from(job);
+        return JobResponse.from(findJob(id));
     }
 
+    @Transactional(readOnly = true)
     public List<JobResponse> getJobsByEmployer(Long employerId) {
-        return jobRepository.findByEmployerId(employerId).stream()
+        return jobRepository.findByEmployerIdOrderByCreatedAtDesc(employerId).stream()
                 .map(JobResponse::from)
                 .toList();
     }
 
-    @CacheEvict(value = "jobsList", key = "'openJobs'")
+    @CacheEvict(value = OPEN_JOBS_CACHE, key = "'openJobs'")
+    @Transactional
     public JobResponse createJob(JobRequest request, Long employerId) {
         Job job = Job.builder()
                 .title(request.title())
@@ -53,7 +60,7 @@ public class JobService {
                 .employmentType(request.employmentType())
                 .minSalary(request.minSalary())
                 .maxSalary(request.maxSalary())
-                .skills(request.skills())
+                .skills(copySkills(request.skills()))
                 .employerId(employerId)
                 .status(JobStatus.OPEN)
                 .build();
@@ -64,12 +71,12 @@ public class JobService {
     }
 
     @Caching(evict = {
-            @CacheEvict(value = "job", key = "#id"),
-            @CacheEvict(value = "jobsList", key = "'openJobs'")
+            @CacheEvict(value = JOB_CACHE, key = "#id"),
+            @CacheEvict(value = OPEN_JOBS_CACHE, key = "'openJobs'")
     })
+    @Transactional
     public JobResponse updateJob(Long id, JobRequest request, Long callerId, boolean isAdmin) {
-        Job job = jobRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Job not found with id: " + id));
+        Job job = findJob(id);
         assertOwnerOrAdmin(job, callerId, isAdmin);
 
         job.setTitle(request.title());
@@ -79,34 +86,46 @@ public class JobService {
         job.setEmploymentType(request.employmentType());
         job.setMinSalary(request.minSalary());
         job.setMaxSalary(request.maxSalary());
-        job.setSkills(request.skills());
+        job.getSkills().clear();
+        job.getSkills().addAll(copySkills(request.skills()));
 
         return JobResponse.from(jobRepository.save(job));
     }
 
     @Caching(evict = {
-            @CacheEvict(value = "job", key = "#id"),
-            @CacheEvict(value = "jobsList", key = "'openJobs'")
+            @CacheEvict(value = JOB_CACHE, key = "#id"),
+            @CacheEvict(value = OPEN_JOBS_CACHE, key = "'openJobs'")
     })
+    @Transactional
     public void closeJob(Long id, Long callerId, boolean isAdmin) {
-        Job job = jobRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Job not found with id: " + id));
+        Job job = findJob(id);
         assertOwnerOrAdmin(job, callerId, isAdmin);
-
+        if (job.getStatus() == JobStatus.CLOSED) {
+            return; // idempotent: closing twice does not emit a second event
+        }
         job.setStatus(JobStatus.CLOSED);
         Job saved = jobRepository.save(job);
         jobEventProducer.publishJobClosed(saved);
     }
 
     @Caching(evict = {
-            @CacheEvict(value = "job", key = "#id"),
-            @CacheEvict(value = "jobsList", key = "'openJobs'")
+            @CacheEvict(value = JOB_CACHE, key = "#id"),
+            @CacheEvict(value = OPEN_JOBS_CACHE, key = "'openJobs'")
     })
+    @Transactional
     public void deleteJob(Long id, Long callerId, boolean isAdmin) {
-        Job job = jobRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Job not found with id: " + id));
+        Job job = findJob(id);
         assertOwnerOrAdmin(job, callerId, isAdmin);
         jobRepository.delete(job);
+    }
+
+    private Job findJob(Long id) {
+        return jobRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Job not found with id: " + id));
+    }
+
+    private static List<String> copySkills(List<String> skills) {
+        return skills == null ? new ArrayList<>() : new ArrayList<>(skills);
     }
 
     private void assertOwnerOrAdmin(Job job, Long callerId, boolean isAdmin) {

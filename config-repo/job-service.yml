@@ -1,0 +1,14 @@
+spring:
+  datasource:
+    url: "jdbc:mysql://${mysql.host}:${mysql.port}/${DB_NAME:job_db}?${mysql.options}"
+    username: ${mysql.username}
+    password: ${mysql.password}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  cache:
+    type: redis
+
+cache:
+  jobs-ttl-minutes: 10
